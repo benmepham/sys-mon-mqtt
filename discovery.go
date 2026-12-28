@@ -55,7 +55,7 @@ func publishDiscovery(client mqtt.Client, devicename string, device Device, sens
 			StateTopic:        stateTopic(devicename),
 			Unit:              s.Unit,
 			ValueTemplate:     "{{value_json." + s.Key + "}}",
-			DefaultEntityID:   devicename + "_sensor_" + s.Key,
+			DefaultEntityID:   "sensor." + devicename + "_sensor_" + s.Key,
 			UniqueID:          devicename + "_sensor_" + s.Key,
 			AvailabilityTopic: availabilityTopic(devicename),
 			Device:            device,
