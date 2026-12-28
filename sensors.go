@@ -115,21 +115,38 @@ func round(x float64, places int) float64 {
 // readTemperature uses the same sensor names as the Python version.
 func readTemperature() (any, error) {
 	names := []string{"cpu-thermal", "cpu_thermal", "coretemp", "soc_thermal", "k10temp"}
+	hwmons, _ := filepath.Glob("/sys/class/hwmon/hwmon*")
+	var lastErr error
 	for _, name := range names {
-		hwmons, _ := filepath.Glob("/sys/class/hwmon/hwmon*")
 		for _, dir := range hwmons {
-			if readTrimmed(filepath.Join(dir, "name")) == name {
-				return readMilliDegrees(filepath.Join(dir, "temp1_input"))
+			if readTrimmed(filepath.Join(dir, "name")) != name {
+				continue
+			}
+			// temp1 first; some drivers (e.g. coretemp without a package sensor) start at temp2.
+			others, _ := filepath.Glob(filepath.Join(dir, "temp*_input"))
+			for _, path := range append([]string{filepath.Join(dir, "temp1_input")}, others...) {
+				v, err := readMilliDegrees(path)
+				if err == nil {
+					return v, nil
+				}
+				lastErr = err
 			}
 		}
+	}
+	if lastErr != nil {
+		return nil, fmt.Errorf("no readable temperature sensor: %w", lastErr)
 	}
 	return nil, errors.New("no known temperature sensor found")
 }
 
 func readMilliDegrees(path string) (any, error) {
-	v, err := strconv.ParseFloat(readTrimmed(path), 64)
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return round(v/1000, 1), nil
 }
