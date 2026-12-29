@@ -76,17 +76,14 @@ func sensorEnabled(settings map[string]any, key string) bool {
 }
 
 // buildDriveSensors adds a sensor per entry in sensors.external_drives.
-// Like the Python version, drives must be mounted at startup.
+// A name that is a ZFS pool gets pool capacity; this works before encrypted datasets mount.
+// Other drives must be mounted at startup.
 func buildDriveSensors(settings map[string]any) []Sensor {
 	drives, _ := settings["external_drives"].(map[string]any)
 	var sensors []Sensor
 	for name, value := range drives {
 		mountPoint, _ := value.(string)
-		if isZFS(mountPoint) {
-			if _, err := readZpoolUsage(name); err != nil {
-				log.Printf("zpool %s not readable, skipping: %v", name, err)
-				continue
-			}
+		if _, err := readZpoolUsage(name); err == nil {
 			sensors = append(sensors, Sensor{
 				Key: "zpool_use_" + strings.ToLower(name), Name: "Zpool Use " + name,
 				StateClass: "measurement", Unit: "%", Icon: "harddisk",
@@ -303,19 +300,6 @@ func countUpdates() (int, error) {
 		}
 	}
 	return count, nil
-}
-
-func isZFS(mountPoint string) bool {
-	partitions, err := disk.Partitions(true)
-	if err != nil {
-		return false
-	}
-	for _, p := range partitions {
-		if p.Mountpoint == mountPoint && p.Fstype == "zfs" {
-			return true
-		}
-	}
-	return false
 }
 
 func readZpoolUsage(pool string) (any, error) {
