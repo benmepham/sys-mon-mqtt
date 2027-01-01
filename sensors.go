@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,9 @@ func buildSensors(cfg Config) []Sensor {
 		}
 		sensors = append(sensors, s)
 	}
+	if sensorEnabled(cfg.Sensors, "emmc") {
+		sensors = append(sensors, buildEMMCSensors()...)
+	}
 	return append(sensors, buildDriveSensors(cfg.Sensors)...)
 }
 
@@ -102,6 +106,73 @@ func buildDriveSensors(settings map[string]any) []Sensor {
 		})
 	}
 	return sensors
+}
+
+// buildEMMCSensors adds wear sensors for each eMMC 5.0+ device. SD cards have no life_time file.
+func buildEMMCSensors() []Sensor {
+	paths, _ := filepath.Glob("/sys/block/mmcblk*/device/life_time")
+	whole := regexp.MustCompile(`^mmcblk[0-9]+$`)
+	var sensors []Sensor
+	for _, path := range paths {
+		dir := filepath.Dir(path)
+		dev := filepath.Base(filepath.Dir(dir))
+		if !whole.MatchString(dev) {
+			continue
+		}
+		if _, err := readEMMCWear(dir); err != nil {
+			log.Printf("eMMC %s wear not readable, skipping: %v", dev, err)
+			continue
+		}
+		sensors = append(sensors,
+			Sensor{
+				Key: "emmc_wear_" + dev, Name: "eMMC Wear " + dev,
+				StateClass: "measurement", Unit: "%", Icon: "chip",
+				Read: func() (any, error) { return readEMMCWear(dir) },
+			},
+			Sensor{
+				Key: "emmc_eol_" + dev, Name: "eMMC Pre-EOL " + dev, Icon: "alert-circle-outline",
+				Read: func() (any, error) { return readEMMCPreEOL(dir) },
+			},
+		)
+	}
+	return sensors
+}
+
+// readEMMCWear returns the upper bound of the worst life_time band: 0x01 (0-10% used) gives 10, 0x0B (exceeded) gives 110.
+func readEMMCWear(dir string) (any, error) {
+	fields := strings.Fields(readTrimmed(filepath.Join(dir, "life_time")))
+	if len(fields) != 2 {
+		return nil, fmt.Errorf("life_time: want 2 values, got %q", fields)
+	}
+	var worst uint64
+	for _, f := range fields {
+		v, err := strconv.ParseUint(f, 0, 8)
+		if err != nil {
+			return nil, fmt.Errorf("life_time: %w", err)
+		}
+		worst = max(worst, v)
+	}
+	if worst == 0 {
+		return nil, errors.New("life_time not reported")
+	}
+	return int(worst) * 10, nil
+}
+
+func readEMMCPreEOL(dir string) (any, error) {
+	s := readTrimmed(filepath.Join(dir, "pre_eol_info"))
+	v, err := strconv.ParseUint(s, 0, 8)
+	if err != nil {
+		return nil, fmt.Errorf("pre_eol_info: %w", err)
+	}
+	switch v {
+	case 1:
+		return "normal", nil
+	case 2:
+		return "warning", nil
+	case 3:
+		return "urgent", nil
+	}
+	return nil, fmt.Errorf("pre_eol_info: unknown value %q", s)
 }
 
 func round(x float64, places int) float64 {

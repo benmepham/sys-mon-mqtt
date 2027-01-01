@@ -2,7 +2,7 @@
 
 Publishes Linux host sensors to MQTT with Home Assistant discovery. A single static Go binary that replaces the Python [system_sensors](https://github.com/Sennevds/system_sensors) and keeps the same topics and entity IDs.
 
-Sensors: temperature, clock_speed, disk_use, memory_use, cpu_usage, load_1m/5m/15m, swap_usage, last_boot, last_message, hostname, host_ip, host_os, host_arch, updates (pending apt upgrades), external_drives (disk usage or ZFS pool capacity).
+Sensors: temperature, clock_speed, disk_use, memory_use, cpu_usage, load_1m/5m/15m, swap_usage, last_boot, last_message, hostname, host_ip, host_os, host_arch, updates (pending apt upgrades), emmc_wear / emmc_eol (eMMC 5.0+ wear, per device), external_drives (disk usage or ZFS pool capacity).
 
 ## Install / update
 

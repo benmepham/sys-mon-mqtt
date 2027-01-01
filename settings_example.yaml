@@ -24,6 +24,7 @@ sensors:            # all on by default; set false to disable
   host_arch: true
   last_message: true
   updates: true
+  emmc: true        # eMMC 5.0+ wear, auto-detected
   external_drives:
     # Mounted drives, e.g.:
     # Drive1: /media/storage
